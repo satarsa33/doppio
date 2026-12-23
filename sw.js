@@ -1,6 +1,6 @@
 // Service worker de "Il Doppio": app disponibile anche senza rete.
 // Cambia VERSION ogni volta che carichi una nuova index.html su GitHub.
-const VERSION = 'doppio-v1';
+const VERSION = 'doppio-v2';
 const SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
