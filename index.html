@@ -360,8 +360,9 @@ function vStats(){
   const P_=Object.entries(pl).map(([id,v])=>({id,...v,pc:v.w/v.g})).sort((a,b)=>b.pc-a.pc||b.w-a.w);
   const R=Object.values(pr).map(v=>({...v,pc:v.w/v.g})).sort((a,b)=>b.pc-a.pc||b.g-a.g);
   const best=R[0],worst=R[R.length-1],top=P_[0];
+  const tops=P_.filter(x=>x.pc===top.pc&&x.w===top.w);
   const aw=[
-    ['Capoclassifica',esc(P(top.id).name),`${top.w} vinte su ${top.g}`],
+    [tops.length>1?'Capoclassifica a pari merito':'Capoclassifica',tops.map(x=>esc(P(x.id).name)).join(' / '),`${top.w} vinte su ${top.g}`],
     ['Coppia d\'oro',names(best.t),`${best.w} su ${best.g}: non separateli`],
     R.length>1?['Coppia maledetta',names(worst.t),`${worst.w} su ${worst.g}: meglio cambiare`]:null,
     rib?['Re del ribaltone',names(rib.teams[rib.winner]),'Sotto di un set, poi rimonta']:null,
