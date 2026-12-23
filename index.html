@@ -157,9 +157,7 @@ const K='doppio-tennis-v1';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=>Math.random().toString(36).slice(2,9);
-const pick=a=>a[Math.floor(Math.random()*a.length)];
-let view='match',tick='';
-
+let view='match';
 /* ---------- regole ---------- */
 const DEF={bestOf:3,games:6,killer:false,superTb:false};
 const rulesOf=o=>({...DEF,...(o&&o.rules)});
@@ -194,7 +192,7 @@ if(!S||!S.players||S.code!==code)S=null;
 let online=null,timer=null,unsub=null,joinErr='';
 
 function save(){
-  S.at=Date.now();S.by=me;S.tick=tick;S.code=code;
+  S.at=Date.now();S.by=me;delete S.tick;S.code=code;
   ls.set('',JSON.stringify(S));
   if(!db||!code)return;
   clearTimeout(timer);
@@ -211,7 +209,7 @@ function connect(){
       if(S)save();
       else if(online){joinErr='Codice non trovato. Controlla il link.';code=null;ls.set('-code',null)}
       render();return}
-    try{const d=JSON.parse(snap.data().data);S=d;tick=S.tick||'';ls.set('',JSON.stringify(S))}catch(e){}
+    try{const d=JSON.parse(snap.data().data);S=d;ls.set('',JSON.stringify(S))}catch(e){}
     const a=document.activeElement;
     if(a&&a.matches('#view input,#view textarea,#view select'))renderSub();
     else if($('#modal').classList.contains('on'))renderBehind();
@@ -229,20 +227,7 @@ const plain=s=>s.replace(/&#39;/g,"'").replace(/&amp;/g,'&').replace(/&quot;/g,'
 const fmtD=t=>new Date(t).toLocaleDateString('it-IT',{weekday:'short',day:'numeric',month:'short',year:new Date(t).getFullYear()!==new Date().getFullYear()?'numeric':undefined});
 const usc=n=>n?` · ${n} ${n===1?'uscita':'uscite'}`:'';
 
-const TALK={
-  point:['Punto pulito.','Il pubblico (nessuno) applaude.','Colpo da manuale. Quale manuale non si sa.','Che scambio! Il bar del circolo si ferma.','Rete, nastro… e punto. Fortuna sfacciata.'],
-  deuce:['Parità. Qui si fa notte.','Ancora parità: il custode guarda l\'orologio.','Vantaggi infiniti, come le scuse dopo.'],
-  killer:['Killer point! Chi sbaglia paga la birra.','Un punto secco: mani che tremano.'],
-  game:['Game portato a casa.','Game in cassaforte.','Servizio tenuto, con dignità.'],
-  brk:['BREAK! Il servizio crolla come un castello di carte.','Break! Qualcuno a cena dovrà offrire.','Break clamoroso: battitore sotto shock.'],
-  set:['SET! Si cambia campo e si cambia umore.','Set in tasca. Gli avversari invocano il vento.','Set chiuso. Asciugamani lanciati.'],
-  tb:['TIE-BREAK! Cuori deboli, uscite dal campo.','Si va al tie-break. Silenzio in tribuna.'],
-  stb:['SUPER TIE-BREAK a 10! Tutto in pochi minuti.'],
-  pause:['Ora scaduta. Il punteggio è al sicuro, le ginocchia meno.','Si chiude qui. Il tabellone non dimentica.'],
-  win:['Campioni del giorno. La cena la pagano gli altri.','Trionfo storico, almeno fino alla prossima.','Vittoria netta. Gli sconfitti parlano già di vento contrario.']};
-
 function rotName(m){return P(m.order[m.srv]).name}
-function teamOf(m,id){return m.teams[0].includes(id)?0:1}
 function ptsLabel(m){
   const g=m.game;if(m.tb)return[String(g[0]),String(g[1])];
   if(g[0]>=3&&g[1]>=3){if(g[0]===g[1])return['40','40'];return g[0]>g[1]?['VAN','40']:['40','VAN']}
@@ -260,49 +245,44 @@ function point(t){
       const cur=m.sets[m.sets.length-1];
       if(m.stb){cur[0]=m.game[0];cur[1]=m.game[1]}else cur[t]++;
       m.tb=false;m.game=[0,0];m.srv=((m.tbStart||0)+1)%4;endSet();
-    }else{if(sum%2===1)m.srv=(m.srv+1)%4;tick=pick(TALK.point)}
+    }else if(sum%2===1)m.srv=(m.srv+1)%4;
   }else{
     m.game[t]++;
     const won=r.killer?(m.game[t]>=4&&(m.game[t]-m.game[o]>=2||m.game[o]>=3)):(m.game[t]>=4&&m.game[t]-m.game[o]>=2);
     if(won)winGame(t);
-    else if(m.game[0]>=3&&m.game[1]>=3&&m.game[0]===m.game[1])tick=pick(r.killer?TALK.killer:TALK.deuce);
-    else tick=pick(TALK.point);
   }
   save();render();
   const h=document.querySelector(`.half[data-t="${t}"]`);if(h){h.classList.remove('flash');void h.offsetWidth;h.classList.add('flash')}
 }
 function winGame(t){
   const m=S.match,r=rulesOf(m),cur=m.sets[m.sets.length-1];
-  const brk=teamOf(m,m.order[m.srv])!==t;
   cur[t]++;m.game=[0,0];m.srv=(m.srv+1)%4;
   if(setWinner(cur,r,false)>=0)return endSet();
-  if(cur[0]===r.games&&cur[1]===r.games){m.tb=true;m.tbStart=m.srv;tick=pick(TALK.tb);return}
-  tick=brk?pick(TALK.brk):pick(TALK.game);
+  if(cur[0]===r.games&&cur[1]===r.games){m.tb=true;m.tbStart=m.srv}
+  
 }
 function endSet(){
   const m=S.match,r=rulesOf(m);
   const w=matchWinner(m.sets,r,m.stb);
-  if(w>=0){tick=pick(TALK.set);setTimeout(()=>proposeFinish(w),60);return}
+  if(w>=0){setTimeout(()=>proposeFinish(w),60);return}
   if(m.sets.length>=r.bestOf)return;
   m.sets.push([0,0]);
   const c=setsCount(m.sets,r,false);
-  if(r.superTb&&c[0]===need(r)-1&&c[1]===need(r)-1){m.stb=true;m.tb=true;m.tbStart=m.srv;tick=pick(TALK.stb)}
-  else tick=pick(TALK.set);
+  if(r.superTb&&c[0]===need(r)-1&&c[1]===need(r)-1){m.stb=true;m.tb=true;m.tbStart=m.srv}
 }
-function undo(){const m=S.match;if(!m||!m.hist||!m.hist.length)return;const h=m.hist.pop();S.match={...JSON.parse(h),hist:m.hist};tick='Annullato. Facciamo finta di niente.';save();render()}
-function pause(){const m=S.match;m.sessions=(m.sessions||0)+1;m.paused=Date.now();tick=pick(TALK.pause);save();render()}
+function undo(){const m=S.match;if(!m||!m.hist||!m.hist.length)return;const h=m.hist.pop();S.match={...JSON.parse(h),hist:m.hist};save();render()}
+function pause(){const m=S.match;m.sessions=(m.sessions||0)+1;m.paused=Date.now();save();render()}
 
 /* ---------- fine partita e archivio ---------- */
 function trimSets(sets){const s=sets.map(x=>[...x]);while(s.length>1&&s[s.length-1][0]===0&&s[s.length-1][1]===0)s.pop();return s}
 function finish(t){
   const m=S.match,sets=trimSets(m.sets);
   const rec={teams:m.teams,sets,winner:t,date:Date.now(),sessions:(m.sessions||0)+1,rules:rulesOf(m),stb:!!m.stb&&sets.length===m.sets.length};
-  S.archive=S.archive||[];S.archive.unshift(rec);S.match=null;tick='';save();render();
+  S.archive=S.archive||[];S.archive.unshift(rec);S.match=null;save();render();
   openSheet(`<div class="champ"><p class="muted">Partita archiviata nell'albo d'oro${usc(rec.sessions)}</p>
    ${duo(rec.teams[t])}<h2 style="margin:12px 0 4px">${names(rec.teams[t])}</h2>
    <p class="cond" style="font-size:30px;margin:0;font-weight:700">${fmtSets(rec.sets,t,rec.stb)}</p>
-   <p>${pick(TALK.win)}</p>
-   <div class="row"><button class="btn" data-a="copylast">Condividi</button><button class="btn pri" data-a="close">Evviva</button></div></div>`);
+   <div class="row"><button class="btn" data-a="copylast">Condividi</button><button class="btn pri" data-a="close">Chiudi</button></div></div>`);
 }
 function proposeFinish(w){
   const m=S.match;if(!m)return;
@@ -335,7 +315,7 @@ function vMatch(){
   const half=(t,cls)=>`<button class="half ${cls}" data-t="${t}" aria-label="Punto a ${names(m.teams[t])}">${duo(m.teams[t])}<span class="lab">Punto ${esc(P(m.teams[t][0]).name)} e ${esc(P(m.teams[t][1]).name)}</span></button>`;
   return `${resume}<section class="board" style="--n:${n}">
     <div class="bhead"><span style="text-align:left">${m.tb?(m.stb?'SUPER TB':'TIE-BREAK'):'Uscita n. '+(ses+1)}</span>${m.sets.map((_,i)=>`<span>${m.stb&&i===n-1?'STB':'S'+(i+1)}</span>`).join('')}<span>${m.tb?'TB':'Punti'}</span></div>
-    ${row(0)}${row(1)}<div class="ticker">${esc(tick||'Batte '+rotName(m)+'.')}</div><div class="rsum" style="padding:2px 4px 0">${esc(rulesText(r))}</div></section>
+    ${row(0)}${row(1)}<div class="ticker">${esc('Batte '+rotName(m))}</div><div class="rsum" style="padding:2px 4px 0">${esc(rulesText(r))}</div></section>
   <div class="row" style="margin-top:12px"><button class="btn pri" data-a="edit">Inserisci punteggio</button></div>
   <div class="tools row"><button class="btn dk" data-a="closem">Chiudi partita</button><button class="btn" data-a="pause">Fine ora</button></div>
   <section class="court"><div class="lines">${half(0,'top')}<div class="net"></div>${half(1,'bot')}</div></section>
@@ -343,31 +323,25 @@ function vMatch(){
   <div class="tools row"><button class="btn" data-a="undo" ${m.hist&&m.hist.length?'':'disabled'}>Annulla</button><button class="btn" data-a="copy">Condividi</button><button class="btn" data-a="new">Nuova partita</button></div>`;
 }
 function stats(){
-  const pl={},pr={};let rib=null,mar=null;
+  const pl={},pr={};
   for(const r of S.archive||[]){
     r.teams.forEach((t,i)=>{const w=i===r.winner;
       t.forEach(id=>{pl[id]=pl[id]||{w:0,g:0};pl[id].g++;if(w)pl[id].w++});
       const k=[...t].sort().join('|');pr[k]=pr[k]||{t:[...t],w:0,g:0};pr[k].g++;if(w)pr[k].w++});
-    const f=r.sets[0];if(f&&f[r.winner]<f[1-r.winner])rib=rib||r;
-    if(r.sessions&&(!mar||r.sessions>mar.sessions))mar=r;
   }
-  return{pl,pr,rib,mar};
+  return{pl,pr};
 }
 function vStats(){
   const add=`<div class="row" style="margin-top:14px"><button class="btn" data-a="addm">Aggiungi partita giocata</button></div>`;
   if(!(S.archive||[]).length)return `<div class="card empty"><h2 style="margin-top:0">Albo vuoto</h2><p class="muted">Le partite chiuse finiscono qui, con classifica, coppie e premi.</p></div>${add}`;
-  const {pl,pr,rib,mar}=stats();
+  const {pl,pr}=stats();
   const P_=Object.entries(pl).map(([id,v])=>({id,...v,pc:v.w/v.g})).sort((a,b)=>b.pc-a.pc||b.w-a.w);
   const R=Object.values(pr).map(v=>({...v,pc:v.w/v.g})).sort((a,b)=>b.pc-a.pc||b.g-a.g);
-  const best=R[0],worst=R[R.length-1],top=P_[0];
+  const top=P_[0];
   const tops=P_.filter(x=>x.pc===top.pc&&x.w===top.w);
   const aw=[
-    [tops.length>1?'Capoclassifica a pari merito':'Capoclassifica',tops.map(x=>esc(P(x.id).name)).join(' / '),`${top.w} vinte su ${top.g}`],
-    ['Coppia d\'oro',names(best.t),`${best.w} su ${best.g}: non separateli`],
-    R.length>1?['Coppia maledetta',names(worst.t),`${worst.w} su ${worst.g}: meglio cambiare`]:null,
-    rib?['Re del ribaltone',names(rib.teams[rib.winner]),'Sotto di un set, poi rimonta']:null,
-    mar&&mar.sessions>1?['Maratoneti',names(mar.teams[mar.winner]),`Vinta dopo ${mar.sessions} uscite`]:null].filter(Boolean);
-  return `<div class="awards">${aw.map(a=>`<div class="aw"><small>${a[0]}</small><b>${a[1]}</b><span>${a[2]}</span></div>`).join('')}</div>
+    [tops.length>1?'Capoclassifica a pari merito':'Capoclassifica',tops.map(x=>esc(P(x.id).name)).join(' / '),`${top.w} vinte su ${top.g}`]];
+  return `<div class="awards" style="grid-template-columns:minmax(0,1fr)">${aw.map(a=>`<div class="aw"><small>${a[0]}</small><b>${a[1]}</b><span>${a[2]}</span></div>`).join('')}</div>
   <h2>Classifica individuale</h2><div class="card list">${P_.map((p,i)=>`<div class="it"><span class="cond" style="width:20px;font-weight:700">${i+1}</span>${av(p.id)}<div class="grow"><strong>${esc(P(p.id).name)}</strong><div class="bar"><i style="width:${Math.round(p.pc*100)}%"></i></div></div><span class="stat">${p.w}-${p.g-p.w}</span></div>`).join('')}</div>
   <h2>Le coppie</h2><div class="card list">${R.map(r=>`<div class="it">${duo(r.t)}<div class="grow"><strong>${names(r.t)}</strong><div class="bar"><i style="width:${Math.round(r.pc*100)}%"></i></div></div><span class="stat">${r.w}-${r.g-r.w}</span></div>`).join('')}</div>
   <h2>Storico partite</h2><div class="card">${S.archive.map((r,i)=>`<div class="match"><div><span class="win">${names(r.teams[r.winner])}</span> <span class="muted">b.</span> ${names(r.teams[1-r.winner])}<br><span class="muted">${fmtD(r.date)}${usc(r.sessions)}</span></div><span class="sc">${fmtSets(r.sets,r.winner,r.stb)}<button class="delx" data-delarch="${i}" aria-label="Elimina partita">×</button></span></div>`).join('')}</div>${add}`;
@@ -392,7 +366,7 @@ function vPlayers(){
 }
 function vWelcome(){
   return `<div class="card"><h2 style="margin-top:0">Benvenuto in campo</h2>
-   <p>Il segnapunti del vostro doppio: la partita resta salvata online e la vedete tutti e quattro, anche quando l'ora finisce sul più bello.</p>
+   <p>Il segnapunti del vostro doppio: la partita resta salvata online e la vedete tutti e quattro.</p>
    <button class="btn pri" data-a="create" style="width:100%">Crea il nostro gruppo</button></div>
   <h2>Hai ricevuto un link?</h2><div class="card"><p style="margin-top:0" class="muted">Di solito basta aprire il link. Altrimenti incollalo qui.</p>
    <input type="text" id="jcode" placeholder="Link o codice del gruppo" autocomplete="off" autocapitalize="none">
@@ -458,7 +432,6 @@ function startMatch(){
   S.rules=r;
   S.match={teams:[A,B],order:[f,op[0],mate,op[1]],sets:[[0,0]],game:[0,0],tb:false,stb:false,srv:0,sessions:0,paused:0,hist:[],rules:r};
   if(r.bestOf===1&&r.superTb){} // con set unico il super tie-break non si applica
-  tick=`Si comincia! Batte ${P(f).name}. ${pick(['Che vinca il meno peggio.','Occhio alle righe.','Niente scuse a fine partita.'])}`;
   save();closeSheet();view='match';render();
 }
 function newOrAsk(){
@@ -501,7 +474,7 @@ function editOp(op){
 function saveEdit(){
   const sv=$('#esrv');if(sv)ed.srv=+sv.value;
   snap();const h=S.match.hist;S.match={...ed,hist:h};S.match.paused=S.match.paused||0;
-  tick='Punteggio aggiornato. Nessuno contesti.';save();render();
+  save();render();
   const w=matchWinner(S.match.sets,rulesOf(S.match),S.match.stb);
   if(w>=0)proposeFinish(w);else closeSheet();
 }
@@ -543,7 +516,7 @@ function saveAdd(){
   const date=addDate?new Date(addDate+'T20:00').getTime():Date.now();
   const rec={teams:[A,B],sets,winner:t,date,sessions:0,rules:{...DEF,bestOf:sets.length>3?5:3,superTb:addStb},stb:addStb,manual:true};
   S.archive=S.archive||[];S.archive.push(rec);S.archive.sort((a,b)=>b.date-a.date);
-  tick='';save();closeSheet();view='stats';render();
+  save();closeSheet();view='stats';render();
 }
 
 const shareText=m=>plain(`🎾 ${S.title||'Il Doppio'}\n${names(m.teams[0])} vs ${names(m.teams[1])}\n${scoreText(m)}\nBatte ${rotName(m)}`);
@@ -590,10 +563,10 @@ document.addEventListener('click',e=>{
     close:closeSheet,
     yes(){const f=ask;ask=null;closeSheet();f&&f()},
     addp(){S.players.push({id:uid(),name:'Nuovo giocatore',nick:'',photo:''});save();render()},
-    reset(){confirmBox('Cancellare giocatori, partite e storico per tutto il gruppo?','Azzera',()=>{S=fresh();tick='';save();render()})},
+    reset(){confirmBox('Cancellare giocatori, partite e storico per tutto il gruppo?','Azzera',()=>{S=fresh();save();render()})},
     leave(){confirmBox('Uscire dal gruppo su questo telefono? I dati restano online, rientri con il link.','Esci',()=>{if(unsub)unsub();unsub=null;code=null;S=null;ls.set('-code',null);ls.set('',null);render()})},
     invite(){share('Entra nel gruppo del doppio e segna i punti: '+location.origin+location.pathname+'#g='+code)},
-    create(){code=newCode();ls.set('-code',code);S=fresh();tick='Gruppo creato! Metti nomi e foto in Giocatori, poi invita gli altri.';view='players';joinErr='';save();connect();render()},
+    create(){code=newCode();ls.set('-code',code);S=fresh();view='players';joinErr='';save();connect();render()},
     join(){const v=($('#jcode').value.match(/[a-z0-9]{12,40}/i)||[''])[0].toLowerCase();if(!v){joinErr='Incolla il link o il codice ricevuto.';render();return}code=v;ls.set('-code',code);joinErr='';connect()},
     export(){openSheet(`<h2>Backup</h2><p class="muted">Copia questo testo e conservalo (note, mail a te stesso).</p><textarea readonly>${esc(JSON.stringify({...S,match:S.match&&{...S.match,hist:[]}}))}</textarea><div class="row" style="margin-top:10px"><button class="btn pri" data-a="close">Fatto</button></div>`)},
     import(){openSheet(`<h2>Ripristina</h2><p class="muted">Incolla il testo di un backup.</p><textarea id="imp"></textarea><div class="row" style="margin-top:10px"><button class="btn" data-a="close">Annulla</button><button class="btn pri" data-a="doimp">Ripristina</button></div>`)},
